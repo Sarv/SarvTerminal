@@ -1079,9 +1079,9 @@ msgid "Quit the application."
 msgstr ""
 
 #: src/input/command.zig:708
-msgid "Ghostty"
+msgid "Ghost Emoji"
 msgstr ""
 
 #: src/input/command.zig:709
-msgid "Put a little Ghostty in your terminal."
+msgid "Type a ghost emoji into the terminal."
 msgstr ""

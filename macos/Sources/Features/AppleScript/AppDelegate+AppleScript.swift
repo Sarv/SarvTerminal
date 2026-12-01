@@ -174,7 +174,7 @@ extension NSApplication {
 
         guard let appDelegate = delegate as? AppDelegate else {
             command.scriptErrorNumber = errAEEventFailed
-            command.scriptErrorString = "Ghostty app delegate is unavailable."
+            command.scriptErrorString = "Sarv Terminal isn't ready yet. Try again in a moment."
             return nil
         }
 
@@ -232,7 +232,7 @@ extension NSApplication {
 
         guard let appDelegate = delegate as? AppDelegate else {
             command.scriptErrorNumber = errAEEventFailed
-            command.scriptErrorString = "Ghostty app delegate is unavailable."
+            command.scriptErrorString = "Sarv Terminal isn't ready yet. Try again in a moment."
             return nil
         }
 

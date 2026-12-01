@@ -947,7 +947,11 @@ extension Ghostty {
             } else {
                 // Expand ~ to the user's home directory so that file paths
                 // like ~/Documents/file.txt resolve correctly.
-                let expandedPath = NSString(string: action.url).standardizingPath
+                // Drop sentence punctuation the link picked up ("file.md.")
+                // when only the trimmed path exists.
+                let expandedPath = LinkPathTrim.existingPath(NSString(string: action.url).standardizingPath) {
+                    FileManager.default.fileExists(atPath: $0)
+                }
                 url = URL(filePath: expandedPath)
             }
 

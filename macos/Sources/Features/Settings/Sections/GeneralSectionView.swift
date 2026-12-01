@@ -117,7 +117,7 @@ struct GeneralSectionView: View {
             }
             divider
             row("Quit after last window") {
-                Toggle("Quit Ghostty when the last window closes",
+                Toggle("Quit Sarv Terminal when the last window closes",
                        isOn: $viewModel.general.quitAfterLastWindowClosed)
                     .toggleStyle(.checkbox)
             }

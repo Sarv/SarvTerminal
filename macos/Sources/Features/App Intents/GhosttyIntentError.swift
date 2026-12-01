@@ -5,9 +5,9 @@ enum GhosttyIntentError: Error, CustomLocalizedStringResourceConvertible {
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
-        case .appUnavailable: "The Ghostty app isn't properly initialized."
+        case .appUnavailable: "Sarv Terminal isn't ready yet. Try again in a moment."
         case .surfaceNotFound: "The terminal no longer exists."
-        case .permissionDenied: "Ghostty doesn't allow Shortcuts."
+        case .permissionDenied: "Sarv Terminal doesn't allow Shortcuts."
         }
     }
 }

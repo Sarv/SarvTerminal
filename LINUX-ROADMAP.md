@@ -2692,6 +2692,24 @@ A backup of the key, sealed with the Sync master password, makes a lost key reco
 - In Claude Code, run a `sleep 60` in the background and let the turn end. The tab stays Working, then turns Done when the shell exits.
 - Spawn a background subagent. While Claude shows "Waiting for 1 background agent to finish" the tab is Working. After the agent reports back and the turn ends, it is Done even though `← 1 agent` remains in the footer.
 
+## 65. User-facing text says "Sarv Terminal", and paths keep working with trailing sentence punctuation
+
+**Symptom.** Clicking `/path/notes.md.` (a path at the end of a sentence) showed an alert titled "Ghostty Blocked This Link": "The local target does not exist or is not a regular file or directory." Several other user-visible strings also still said "Ghostty".
+
+**Root cause & reasoning.** Link detection keeps the sentence's closing punctuation, so the path with the trailing `.` doesn't exist and the untrusted-URL policy blocks it. Separately, upstream strings were never rebranded: alerts, error messages, settings labels, command-palette titles, the AppleScript dictionary and the core's "failed to launch" message.
+
+**Platform-agnostic logic.**
+1. `LinkPathTrim.existingPath(path, exists)` (pure): if `path` exists, return it. Otherwise drop trailing characters from `. , ; : ! ? ) ] } > ' " \`` one at a time and return the first non-empty prefix that exists. If none exists, return `path` unchanged so the blocked alert shows what was clicked.
+2. Apply it only to scheme-less paths (after `~` expansion), before the markdown-viewer check and the untrusted-URL policy. OSC 8 and URLs with a scheme are untouched.
+3. User-visible text never says "Ghostty". The only exceptions are references to the real project: importing settings from Ghostty, and the `xterm-ghostty` terminfo name. Core changes: `src/Surface.zig` prints "Sarv Terminal failed to launch the requested command:", and the `text` palette command is now "Ghost Emoji" / "Type a ghost emoji into the terminal." (`.pot` updated).
+
+**macOS → Linux equivalents.** `FileManager.fileExists` maps to `std.fs.accessAbsolute` / `g_file_test`. Apply the trim where the GTK apprt turns a clicked path into a `file://` URI. Grep `src/apprt/gtk` (`.blp`, `.zig`, `.po`-facing `i18n` strings) for user-visible "Ghostty" and rebrand the same way: window and app titles, dialogs, the about dialog and notifications.
+
+**How to verify on Linux.**
+- `echo "see $HOME/notes.md."` with an existing `~/notes.md`. Cmd/Ctrl-click opens the file, and no block dialog appears.
+- A file literally named `x.` still opens as `x.`, and a missing path still shows the block dialog, titled "Sarv Terminal Blocked This Link".
+- Run a nonexistent `command =`. The terminal says "Sarv Terminal failed to launch…".
+
 ## Appendix A. Visual design reference
 
 This appendix documents the concrete visual specification of the macOS "Vaults" host-manager surfaces so a GTK/Adwaita implementation can match the look. Values are extracted verbatim from the SwiftUI source under `macos/Sources/Features/HostManager/`. Where a value is not present in source, it is marked **"not specified in source."**

@@ -36,7 +36,7 @@ enum UntrustedURLAlert {
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.icon = NSImage(named: NSImage.cautionName)
-            alert.messageText = "Ghostty Blocked This Link"
+            alert.messageText = "Sarv Terminal Blocked This Link"
             alert.informativeText = reason.message
             alert.accessoryView = targetView(displayString)
             alert.addButton(withTitle: "OK")

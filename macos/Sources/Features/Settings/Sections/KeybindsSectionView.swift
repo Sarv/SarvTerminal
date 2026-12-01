@@ -165,7 +165,7 @@ struct KeybindsSectionView: View {
                 Label("Reset to defaults", systemImage: "arrow.uturn.backward")
             }
             .controlSize(.regular)
-            .help("Remove all your custom keybindings; restores Ghostty's defaults.")
+            .help("Remove all your custom keybindings; restores the default keybindings.")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
