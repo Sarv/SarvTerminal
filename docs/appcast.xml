@@ -3,6 +3,15 @@
   <channel>
     <title>Sarv Terminal</title>
     <item>
+      <title>Version 1.12.7</title>
+      <link>https://github.com/Sarv/SarvTerminal/releases/download/v1.12.7/SarvTerminal-1.12.7.dmg</link>
+      <sparkle:version>1.12.7</sparkle:version>
+      <sparkle:shortVersionString>1.12.7</sparkle:shortVersionString>
+      <sparkle:releaseNotesLink>https://sarv.github.io/SarvTerminal/release-notes/1.12.7.html</sparkle:releaseNotesLink>
+      <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/Sarv/SarvTerminal/releases/download/v1.12.7/SarvTerminal-1.12.7.dmg" sparkle:version="1.12.7" sparkle:shortVersionString="1.12.7" length="39160140" type="application/octet-stream" sparkle:edSignature="i8WZMm/T/wRglkaigRLo8zLsm0JLuOSu/4BF+obc6VyM0uZVZwFwyQxdfLaabnd9UVDuDjc2zqV6XlsDMja+Dw=="/>
+    </item>
+    <item>
       <title>Version 1.12.6</title>
       <link>https://github.com/Sarv/SarvTerminal/releases/download/v1.12.6/SarvTerminal-1.12.6.dmg</link>
       <sparkle:version>1.12.6</sparkle:version>
