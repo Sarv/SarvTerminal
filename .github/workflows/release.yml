@@ -74,7 +74,7 @@ jobs:
     steps:
       # Actions are pinned to commit SHAs: this job holds the signing and
       # release secrets, so a moved tag must not change what runs here.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history and tags: the release notes are generated from the
           # commits since the previous vX.Y.Z tag.
@@ -151,7 +151,7 @@ jobs:
     steps:
       # main, not the dispatch SHA: the release commit was pushed after this
       # run started.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
       - uses: actions/configure-pages@v5
