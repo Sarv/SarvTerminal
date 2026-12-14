@@ -168,7 +168,7 @@ jobs:
               echo "Deleting stale artifact $id"
               gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" || true
             done
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: docs
       - id: deployment
