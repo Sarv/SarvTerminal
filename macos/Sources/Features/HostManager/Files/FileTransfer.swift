@@ -116,13 +116,14 @@ enum FileTransfer {
                                              to dst: RemoteFileBackend, dstPath: String, isDir: Bool) async throws {
         let r = isDir ? "-r " : ""
         let scpTo = "\(dst.remoteTarget):\(dstPath)"
+        let keepAlive = RemoteFileBackend.keepAliveOptions.joined(separator: " ")
         var args = src.transferOptions
         args += ["-p", "\(src.transferPort)", src.remoteTarget]
 
         if dst.usesKeyAuth || dst.hostPassword.isEmpty {
             // Forward our agent so A can authenticate to B with the key.
             args.insert("-A", at: 0)
-            args.append("scp -p -o BatchMode=yes -o StrictHostKeyChecking=accept-new "
+            args.append("scp -p -o BatchMode=yes -o StrictHostKeyChecking=accept-new \(keepAlive) "
                         + "-P \(dst.transferPort) \(r)\(shquote(srcPath)) \(shquote(scpTo))")
         } else {
             // Feed B's password to scp-on-A via a temporary SSH_ASKPASS helper.
@@ -135,7 +136,7 @@ enum FileTransfer {
             printf '%s' "$SARV_BPW" | base64 -d
             SARVEOS
             SARV_BPW='\(b64)' SSH_ASKPASS="$AP" SSH_ASKPASS_REQUIRE=force \
-            scp -p -o StrictHostKeyChecking=accept-new -o NumberOfPasswordPrompts=1 \
+            scp -p -o StrictHostKeyChecking=accept-new -o NumberOfPasswordPrompts=1 \(keepAlive) \
             -P \(dst.transferPort) \(r)\(shquote(srcPath)) \(shquote(scpTo)) </dev/null
             rc=$?
             rm -f "$AP"

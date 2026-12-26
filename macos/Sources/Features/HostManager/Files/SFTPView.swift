@@ -13,6 +13,16 @@ struct TransferState: Equatable {
     var transferred: Int64
     var bytesPerSecond: Double
     var direct: Bool          // true = server→server direct; false = via this Mac
+    var progressStale = false // latest size check failed; shown value may lag
+    var finished = false      // done; overlay shows "Completed" briefly
+    var sawPartial = false    // a poll saw the file mid-write during THIS run
+
+    /// The copy command failed (e.g. its connection dropped after the last
+    /// byte), yet the destination now holds the whole file. Requires having
+    /// seen it partial, so an older same-size file isn't taken as success.
+    static func landedComplete(destSize: Int64?, total: Int64, sawPartial: Bool) -> Bool {
+        sawPartial && total > 0 && destSize == total
+    }
 }
 
 @MainActor
@@ -153,7 +163,10 @@ struct SFTPView: View {
                     Text(t.direct ? "Server → Server" : "Via this Mac")
                         .font(.caption).foregroundStyle(t.direct ? .green : .secondary)
                 }
-                if t.total > 0 {
+                if t.finished {
+                    Label("Completed", systemImage: "checkmark.circle.fill")
+                        .font(.callout).foregroundStyle(.green)
+                } else if t.total > 0 {
                     ProgressView(value: fraction)
                     HStack {
                         Text("\(byteString(t.transferred)) / \(byteString(t.total)) · \(Int(fraction * 100))%")
@@ -161,22 +174,29 @@ struct SFTPView: View {
                         Text(t.bytesPerSecond > 0 ? "\(byteString(Int64(t.bytesPerSecond)))/s" : "—")
                     }
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondaryText)
+                    if t.progressStale {
+                        Text("The server isn't reporting progress right now. The transfer is still running.")
+                            .font(.caption).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     ProgressView()
                     Text("Transferring…").font(.caption).foregroundStyle(.secondaryText)
                 }
-                if !t.direct {
+                if !t.direct, !t.finished {
                     Label("Servers can't connect directly — relaying through this Mac (uses your bandwidth).",
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack {
-                    Spacer()
-                    Button("Cancel") { session.cancelTransfer() }
-                        .controlSize(.small)
+                if !t.finished {
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { session.cancelTransfer() }
+                            .controlSize(.small)
+                    }
+                    .padding(.top, 2)
                 }
-                .padding(.top, 2)
             }
             .padding(20)
             .frame(width: 380)
@@ -317,21 +337,41 @@ struct SFTPView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 800_000_000)
                 if Task.isCancelled { break }
-                let size = await destBackend.fileSize(destPath) ?? session.transfer?.transferred ?? 0
+                let polled = await destBackend.fileSize(destPath)
                 let elapsed = max(0.001, Date().timeIntervalSince(start))
-                if var t = session.transfer {
-                    t.transferred = size
-                    t.bytesPerSecond = Double(size) / elapsed
+                if var t = session.transfer, !t.finished {
+                    // Before the file appears a failed check is expected; after
+                    // that, flag it so a frozen number isn't mistaken for progress.
+                    t.progressStale = polled == nil && t.transferred > 0
+                    t.transferred = polled ?? t.transferred
+                    if let polled, polled < t.total { t.sawPartial = true }
+                    t.bytesPerSecond = Double(t.transferred) / elapsed
                     session.transfer = t
                 }
             }
         }
-        do { try await op(); await onFinish() }
-        catch {
+        var succeeded = false
+        do { try await op(); succeeded = true } catch {
             // A user cancel terminates the process (non-zero) — don't show it as an error.
-            if !Task.isCancelled { onError((error as? FileOpError)?.message ?? error.localizedDescription) }
+            if !Task.isCancelled {
+                if TransferState.landedComplete(destSize: await destBackend.fileSize(destPath), total: total,
+                                                sawPartial: session.transfer?.sawPartial ?? false) {
+                    succeeded = true
+                } else {
+                    onError((error as? FileOpError)?.message ?? error.localizedDescription)
+                }
+            }
         }
         poller.cancel()
+        if succeeded {
+            await onFinish()
+            if var t = session.transfer {
+                t.finished = true
+                t.transferred = max(t.transferred, total)
+                session.transfer = t
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+            }
+        }
         session.transfer = nil
     }
 

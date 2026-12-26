@@ -143,12 +143,17 @@ final class RemoteFileBackend: FileBackend {
     }
 
     /// Common ssh/scp options derived from the host.
+    /// Keepalives stop routers/NAT from silently dropping a quiet connection
+    /// during a long transfer, and make ssh exit (~60s) if the link does die,
+    /// instead of hanging forever with the progress overlay stuck.
+    static let keepAliveOptions = ["-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"]
+
     private func sshOptions() -> [String] {
         var args: [String] = [
             "-o", "StrictHostKeyChecking=accept-new",
             "-o", "BatchMode=no",
             "-o", "NumberOfPasswordPrompts=1",
-        ]
+        ] + Self.keepAliveOptions
         if host.connectTimeoutSeconds > 0 { args += ["-o", "ConnectTimeout=\(host.connectTimeoutSeconds)"] }
         if !host.identityFile.isEmpty {
             args += ["-i", (host.identityFile as NSString).expandingTildeInPath, "-o", "IdentitiesOnly=yes"]
@@ -235,7 +240,10 @@ final class RemoteFileBackend: FileBackend {
 
     func fileSize(_ path: String) async -> Int64? {
         // `wc -c` is portable (GNU + BusyBox); prints just the byte count.
-        guard let r = try? await run(ssh: ["wc", "-c", "<", sftpQuote(path)]), r.status == 0 else { return nil }
+        // Progress poll: give up on a slow handshake rather than stall the poller.
+        // (Appended after sshOptions, so a host's own ConnectTimeout wins.)
+        guard let r = try? await run(ssh: ["wc", "-c", "<", sftpQuote(path)], extraOptions: ["-o", "ConnectTimeout=10"]),
+              r.status == 0 else { return nil }
         let digits = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(separator: " ").first.map(String.init) ?? r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         return Int64(digits)
@@ -257,8 +265,8 @@ final class RemoteFileBackend: FileBackend {
         return r
     }
 
-    private func run(ssh remoteArgs: [String]) async throws -> ProcessResult {
-        var args = sshOptions()
+    private func run(ssh remoteArgs: [String], extraOptions: [String] = []) async throws -> ProcessResult {
+        var args = sshOptions() + extraOptions
         if host.port != 22 { args += ["-p", "\(host.port)"] }
         args.append(target)
         args.append(remoteArgs.joined(separator: " "))
@@ -366,8 +374,15 @@ final class RemoteFileBackend: FileBackend {
                     guard box.attach(proc) else { cont.resume(throwing: CancellationError()); return }
                     do { try proc.run() } catch { cont.resume(throwing: error); return }
                     box.markLaunched()   // from here a cancel terminates it
+                    // Drain stderr concurrently: reading the pipes one after the
+                    // other deadlocks once the unread one fills its 64 KB buffer.
+                    let errReader = DispatchGroup()
+                    var errData = Data()
+                    DispatchQueue.global(qos: .userInitiated).async(group: errReader) {
+                        errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                    }
                     let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-                    let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                    errReader.wait()
                     proc.waitUntilExit()
                     cont.resume(returning: ProcessResult(
                         status: proc.terminationStatus,

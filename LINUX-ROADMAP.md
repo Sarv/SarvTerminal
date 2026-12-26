@@ -2710,6 +2710,27 @@ A backup of the key, sealed with the Sync master password, makes a lost key reco
 - A file literally named `x.` still opens as `x.`, and a missing path still shows the block dialog, titled "Sarv Terminal Blocked This Link".
 - Run a nonexistent `command =`. The terminal says "Sarv Terminal failed to launch…".
 
+## 66. File transfers no longer freeze at the end, and progress stays honest
+
+**Symptom.** On long transfers the progress overlay lagged behind the real size (73% shown while the server had 94%). A 242 GB direct server→server copy stayed frozen at about 70% with the Cancel button visible, even though the destination file was complete and `scp` had exited on the source server. Nothing ever said the copy had finished.
+
+**Root cause & reasoning.** None of the app's ssh, sftp or scp connections sent keepalives. During a long transfer the control connection from the Mac to the source server carries no data, so a router or NAT silently dropped it. Without `ServerAliveInterval`, the local `ssh` waits forever, and the overlay only closes when that process returns. Progress comes from a fresh `ssh … wc -c` every 0.8 s with no timeout. On a saturated link those checks stall or fail, and the poller quietly kept the last number. `runProcess` also read stdout to EOF before stderr, so a child writing more than 64 KB to stderr deadlocked. Reproduced against Debian 13 sshd containers by dropping the Mac↔source connection mid-copy.
+
+**Platform-agnostic logic.**
+1. Every transfer-related ssh, sftp or scp invocation, including the `scp` run on the source host for direct copies, gets `-o ServerAliveInterval=15 -o ServerAliveCountMax=4`. One shared list: `RemoteFileBackend.keepAliveOptions`.
+2. The progress size check adds `-o ConnectTimeout=10` after the host's options, so a host-configured timeout wins.
+3. Drain stderr on its own thread while reading stdout, then wait for exit.
+4. Overlay state gains `progressStale`, `finished` and `sawPartial`. A poll that returns a size below the total sets `sawPartial`. A failed poll after the file has appeared sets `progressStale`, shown as "The server isn't reporting progress right now. The transfer is still running."
+5. When the copy command fails (and the user didn't cancel), check the destination size once. `landedComplete(destSize, total, sawPartial)` is true only when `sawPartial && total > 0 && destSize == total`; the `sawPartial` requirement stops an older same-size file from counting as success. In that case treat the copy as successful.
+6. On success, set `finished`, show "Completed" (green check) for 1.2 s with Cancel hidden, then remove the overlay.
+
+**macOS → Linux equivalents.** `Process` + `Pipe` maps to `GSubprocess` with `g_subprocess_communicate_async`, which already drains both pipes together, or `std.process.Child.collectOutput`. The ssh option strings are identical on Linux. The overlay is SwiftUI state; in GTK, use an `AdwToast`/`GtkProgressBar` dialog with a "Completed" state and hide the Cancel button when finished. `Task.sleep` maps to `g_timeout_add`.
+
+**How to verify on Linux.**
+- Start a large direct server→server copy, then block the Mac/PC↔source ssh connection mid-copy (`iptables -j DROP` on the source). ssh exits in about 60–75 s. If the destination is complete, the overlay shows "Completed"; otherwise it shows the error.
+- Block new ssh connections to the destination during an upload. The overlay keeps the last size and shows the "isn't reporting progress" note, and the upload still finishes.
+- A normal copy shows "Completed" briefly, and no Cancel button stays visible.
+
 ## Appendix A. Visual design reference
 
 This appendix documents the concrete visual specification of the macOS "Vaults" host-manager surfaces so a GTK/Adwaita implementation can match the look. Values are extracted verbatim from the SwiftUI source under `macos/Sources/Features/HostManager/`. Where a value is not present in source, it is marked **"not specified in source."**
